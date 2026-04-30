@@ -1,0 +1,354 @@
+{% extends "base.html" %}
+{% block title %}词汇测试 - AI 英语学习助手{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto">
+    <div class="mb-8">
+        <h1 class="text-3xl font-bold text-gray-900 mb-2">词汇测试</h1>
+        <p class="text-gray-500">选择词库和题数，根据中文释义选出正确的英文单词</p>
+    </div>
+
+    <!-- config panel -->
+    <div id="config-panel" class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 mb-6">
+        <h3 class="font-semibold text-gray-800 mb-4">测试配置</h3>
+        <div class="grid sm:grid-cols-2 gap-6">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">选择词库</label>
+                <div class="space-y-2">
+                    {% for key, cat in categories.items() %}
+                    <label class="flex items-center gap-3 p-3 rounded-xl border border-gray-200 cursor-pointer hover:border-brand-300 transition-colors radio-card" data-value="{{ key }}">
+                        <input type="radio" name="category" value="{{ key }}" {% if key == 'all' %}checked{% endif %} class="text-brand-600 focus:ring-brand-500">
+                        <div class="flex-1">
+                            <div class="text-sm font-medium text-gray-800">{{ cat.name }}</div>
+                            <div class="text-xs text-gray-400">{{ cat.count }} 个单词</div>
+                        </div>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">测试题数</label>
+                <div class="grid grid-cols-2 gap-2 mb-4">
+                    <button onclick="setCount(10)" class="count-btn active" data-count="10">10 题</button>
+                    <button onclick="setCount(20)" class="count-btn" data-count="20">20 题</button>
+                    <button onclick="setCount(30)" class="count-btn" data-count="30">30 题</button>
+                    <button onclick="setCount(50)" class="count-btn" data-count="50">50 题</button>
+                </div>
+                <div>
+                    <label class="text-xs text-gray-500 mb-1 block">自定义题数</label>
+                    <input type="number" id="custom-count" min="1" max="500" placeholder="输入题数"
+                        class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none text-sm transition-all"
+                        oninput="setCustomCount(this.value)">
+                </div>
+            </div>
+        </div>
+        <div class="mt-6 flex justify-end">
+            <button onclick="startTest()" id="start-btn"
+                class="inline-flex items-center gap-2 px-8 py-3 bg-emerald-600 text-white font-semibold rounded-xl hover:bg-emerald-700 focus:ring-4 focus:ring-emerald-200 transition-all">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                开始测试
+            </button>
+        </div>
+    </div>
+
+    <!-- test area -->
+    <div id="test-area" class="hidden">
+        <!-- progress bar -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 mb-6">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-sm font-medium text-gray-700" id="progress-text">1 / 20</span>
+                <span class="text-sm text-gray-500" id="score-text">正确: 0</span>
+            </div>
+            <div class="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden">
+                <div id="progress-bar" class="bg-gradient-to-r from-emerald-500 to-teal-500 h-2.5 rounded-full transition-all duration-500 ease-out" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <!-- question card -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 mb-6">
+            <div class="text-sm text-gray-400 mb-2" id="question-label">第 1 题</div>
+            <div class="text-2xl font-bold text-gray-900 mb-6" id="question-text">加载中...</div>
+            <div id="options-area" class="space-y-3"></div>
+            <div id="feedback-area" class="hidden mt-6"></div>
+            <div class="flex justify-end mt-4">
+                <button onclick="nextQuestion()" id="next-btn"
+                    class="hidden inline-flex items-center gap-2 px-6 py-2.5 bg-brand-600 text-white font-medium rounded-xl hover:bg-brand-700 transition-all">
+                    下一题
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- result area -->
+    <div id="result-area" class="hidden">
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+            <div class="px-6 py-8 text-center bg-gradient-to-br from-brand-50 via-indigo-50 to-purple-50">
+                <div id="result-emoji" class="text-6xl mb-4">🏆</div>
+                <div id="result-title" class="text-2xl font-bold text-gray-900 mb-2">测试完成</div>
+                <div class="flex items-center justify-center gap-8 mt-6">
+                    <div class="text-center">
+                        <div id="result-correct" class="text-3xl font-bold text-emerald-600">0</div>
+                        <div class="text-sm text-gray-500">正确</div>
+                    </div>
+                    <div class="w-px h-12 bg-gray-200"></div>
+                    <div class="text-center">
+                        <div id="result-wrong" class="text-3xl font-bold text-red-500">0</div>
+                        <div class="text-sm text-gray-500">错误</div>
+                    </div>
+                    <div class="w-px h-12 bg-gray-200"></div>
+                    <div class="text-center">
+                        <div id="result-accuracy" class="text-3xl font-bold text-brand-600">0%</div>
+                        <div class="text-sm text-gray-500">正确率</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-4">
+                <div id="result-bar-container" class="mb-6">
+                    <div class="w-full bg-gray-100 rounded-full h-3 overflow-hidden">
+                        <div id="result-bar" class="h-3 rounded-full transition-all duration-1000 ease-out" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div id="wrong-list-container" class="hidden">
+                    <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+                        <svg class="w-4 h-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        错题回顾
+                    </h4>
+                    <div id="wrong-list" class="space-y-2 mb-6"></div>
+                </div>
+
+                <div class="flex justify-center gap-3 pt-2">
+                    <button onclick="restartTest()"
+                        class="inline-flex items-center gap-2 px-6 py-2.5 bg-brand-600 text-white font-medium rounded-xl hover:bg-brand-700 transition-all">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                        再来一轮
+                    </button>
+                    <button onclick="showConfig()"
+                        class="inline-flex items-center gap-2 px-6 py-2.5 border border-gray-300 text-gray-700 font-medium rounded-xl hover:bg-gray-50 transition-all">
+                        修改配置
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let selectedCount = 10;
+let questions = [];
+let currentIdx = 0;
+let correctCount = 0;
+let wrongItems = [];
+let answered = false;
+
+function setCount(n) {
+    selectedCount = n;
+    document.getElementById('custom-count').value = '';
+    document.querySelectorAll('.count-btn').forEach(b => {
+        b.classList.toggle('active', parseInt(b.dataset.count) === n);
+    });
+}
+
+function setCustomCount(val) {
+    const n = parseInt(val);
+    if (n > 0) {
+        selectedCount = n;
+        document.querySelectorAll('.count-btn').forEach(b => b.classList.remove('active'));
+    }
+}
+
+document.querySelectorAll('.count-btn').forEach(b => {
+    b.addEventListener('click', () => setCount(parseInt(b.dataset.count)));
+});
+
+document.querySelectorAll('.radio-card').forEach(card => {
+    card.addEventListener('click', () => {
+        const radio = card.querySelector('input[type="radio"]');
+        radio.checked = true;
+        document.querySelectorAll('.radio-card').forEach(c => c.classList.remove('ring-2', 'ring-brand-500', 'border-brand-300'));
+        card.classList.add('ring-2', 'ring-brand-500', 'border-brand-300');
+    });
+});
+
+async function startTest() {
+    const category = document.querySelector('input[name="category"]:checked').value;
+    const btn = document.getElementById('start-btn');
+    btn.disabled = true;
+    btn.innerHTML = '<svg class="animate-spin h-5 w-5" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> 生成题目...';
+
+    try {
+        const resp = await fetch('/api/vocab/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ category, count: selectedCount })
+        });
+        const data = await resp.json();
+        if (data.error) {
+            alert(data.error);
+            return;
+        }
+        questions = data.questions;
+        currentIdx = 0;
+        correctCount = 0;
+        wrongItems = [];
+
+        document.getElementById('config-panel').classList.add('hidden');
+        document.getElementById('result-area').classList.add('hidden');
+        document.getElementById('test-area').classList.remove('hidden');
+
+        renderQuestion();
+    } catch (err) {
+        alert('请求失败');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> 开始测试';
+    }
+}
+
+function renderQuestion() {
+    const q = questions[currentIdx];
+    const total = questions.length;
+    answered = false;
+
+    document.getElementById('progress-text').textContent = `${currentIdx + 1} / ${total}`;
+    document.getElementById('score-text').textContent = `正确: ${correctCount}`;
+    document.getElementById('progress-bar').style.width = `${((currentIdx) / total) * 100}%`;
+    document.getElementById('question-label').textContent = `第 ${currentIdx + 1} 题`;
+    document.getElementById('question-text').textContent = q.chinese;
+
+    const area = document.getElementById('options-area');
+    area.innerHTML = q.options.map((opt, i) => {
+        const letters = ['A', 'B', 'C', 'D'];
+        return `<button onclick="selectAnswer(${i})" data-idx="${i}"
+            class="option-btn w-full flex items-center gap-3 px-4 py-3.5 rounded-xl border-2 border-gray-200 text-left hover:border-brand-300 hover:bg-brand-50/50 transition-all">
+            <span class="flex-shrink-0 w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center text-sm font-semibold text-gray-600">${letters[i] || i + 1}</span>
+            <span class="text-gray-800 font-medium">${opt}</span>
+        </button>`;
+    }).join('');
+
+    document.getElementById('feedback-area').classList.add('hidden');
+    document.getElementById('next-btn').classList.add('hidden');
+}
+
+function selectAnswer(idx) {
+    if (answered) return;
+    answered = true;
+
+    const q = questions[currentIdx];
+    const isCorrect = idx === q.correct;
+    const btns = document.querySelectorAll('.option-btn');
+
+    btns.forEach((btn, i) => {
+        btn.disabled = true;
+        btn.classList.remove('hover:border-brand-300', 'hover:bg-brand-50/50');
+        if (i === q.correct) {
+            btn.classList.remove('border-gray-200');
+            btn.classList.add('border-emerald-500', 'bg-emerald-50');
+            btn.querySelector('span:first-child').classList.remove('bg-gray-100', 'text-gray-600');
+            btn.querySelector('span:first-child').classList.add('bg-emerald-500', 'text-white');
+        }
+        if (i === idx && !isCorrect) {
+            btn.classList.remove('border-gray-200');
+            btn.classList.add('border-red-400', 'bg-red-50');
+            btn.querySelector('span:first-child').classList.remove('bg-gray-100', 'text-gray-600');
+            btn.querySelector('span:first-child').classList.add('bg-red-500', 'text-white');
+        }
+    });
+
+    if (isCorrect) {
+        correctCount++;
+        document.getElementById('score-text').textContent = `正确: ${correctCount}`;
+    } else {
+        wrongItems.push(q);
+    }
+
+    const fb = document.getElementById('feedback-area');
+    fb.classList.remove('hidden');
+    if (isCorrect) {
+        fb.innerHTML = `<div class="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-50 text-emerald-700">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+            回答正确！
+        </div>`;
+    } else {
+        fb.innerHTML = `<div class="flex items-center gap-2 px-4 py-3 rounded-xl bg-red-50 text-red-700">
+            <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            回答错误，正确答案是 <strong>${q.answer}</strong>
+        </div>`;
+    }
+
+    const isLast = currentIdx >= questions.length - 1;
+    const nextBtn = document.getElementById('next-btn');
+    nextBtn.classList.remove('hidden');
+    if (isLast) {
+        nextBtn.innerHTML = '查看结果 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>';
+    } else {
+        nextBtn.innerHTML = '下一题 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>';
+    }
+}
+
+function nextQuestion() {
+    if (currentIdx >= questions.length - 1) {
+        showResult();
+        return;
+    }
+    currentIdx++;
+    renderQuestion();
+}
+
+function showResult() {
+    document.getElementById('test-area').classList.add('hidden');
+    const area = document.getElementById('result-area');
+    area.classList.remove('hidden');
+
+    const total = questions.length;
+    const accuracy = total > 0 ? Math.round((correctCount / total) * 100) : 0;
+
+    let emoji, title, barColor;
+    if (accuracy === 100) { emoji = '🏆'; title = '完美通关！太厉害了！'; barColor = 'bg-gradient-to-r from-emerald-500 to-teal-500'; }
+    else if (accuracy >= 80) { emoji = '🎉'; title = '非常棒！继续保持！'; barColor = 'bg-gradient-to-r from-emerald-500 to-teal-500'; }
+    else if (accuracy >= 60) { emoji = '💪'; title = '还不错，再接再厉！'; barColor = 'bg-gradient-to-r from-yellow-500 to-amber-500'; }
+    else { emoji = '📖'; title = '加油！多复习错题哦~'; barColor = 'bg-gradient-to-r from-red-500 to-orange-500'; }
+
+    document.getElementById('result-emoji').textContent = emoji;
+    document.getElementById('result-title').textContent = title;
+    document.getElementById('result-correct').textContent = correctCount;
+    document.getElementById('result-wrong').textContent = total - correctCount;
+    document.getElementById('result-accuracy').textContent = `${accuracy}%`;
+
+    const bar = document.getElementById('result-bar');
+    bar.className = `h-3 rounded-full transition-all duration-1000 ease-out ${barColor}`;
+    setTimeout(() => { bar.style.width = `${accuracy}%`; }, 100);
+
+    const wrongContainer = document.getElementById('wrong-list-container');
+    const wrongList = document.getElementById('wrong-list');
+    if (wrongItems.length > 0) {
+        wrongContainer.classList.remove('hidden');
+        wrongList.innerHTML = wrongItems.map((q, i) =>
+            `<div class="flex items-center gap-3 px-4 py-3 rounded-xl bg-gray-50 border border-gray-100">
+                <span class="flex-shrink-0 w-6 h-6 rounded-full bg-red-100 text-red-600 flex items-center justify-center text-xs font-bold">${i + 1}</span>
+                <div class="flex-1">
+                    <div class="text-sm text-gray-800">${q.chinese}</div>
+                    <div class="text-xs text-gray-400 mt-0.5">正确答案: <span class="text-emerald-600 font-medium">${q.answer}</span></div>
+                </div>
+            </div>`
+        ).join('');
+    } else {
+        wrongContainer.classList.add('hidden');
+    }
+}
+
+function restartTest() {
+    document.getElementById('result-area').classList.add('hidden');
+    startTest();
+}
+
+function showConfig() {
+    document.getElementById('result-area').classList.add('hidden');
+    document.getElementById('config-panel').classList.remove('hidden');
+}
+</script>
+{% endblock %}
